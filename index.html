@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="th" data-density="comfortable" data-annotations="off" data-anonymous="off">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pattayarak HIS · Hi-Fi Prototype v3</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet">
+
+  <!-- Design system CSS -->
+  <link rel="stylesheet" href="project/hifi-v3/styles.css">
+
+  <style>
+    /* Splash screen shown while Babel compiles JSX */
+    #splash {
+      position: fixed; inset: 0;
+      background: #f7f5f2;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px;
+      z-index: 9999;
+      transition: opacity 0.35s ease;
+    }
+    #splash.hidden { opacity: 0; pointer-events: none; }
+    #splash .splash-logo {
+      width: 56px; height: 56px;
+      border-radius: 14px;
+      background: oklch(48% 0.110 195);
+      display: flex; align-items: center; justify-content: center;
+    }
+    #splash .splash-logo svg { display: block; }
+    #splash .splash-title {
+      font-family: "IBM Plex Sans Thai", system-ui, sans-serif;
+      font-size: 17px; font-weight: 700; color: #1c1a17; letter-spacing: -0.01em;
+    }
+    #splash .splash-sub {
+      font-family: "IBM Plex Sans Thai", system-ui, sans-serif;
+      font-size: 12px; color: #8a847c; letter-spacing: 0.01em;
+    }
+    #splash .spinner {
+      width: 20px; height: 20px;
+      border: 2.5px solid oklch(89% 0.060 195);
+      border-top-color: oklch(48% 0.110 195);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Floating tweaks button */
+    #tweaks-fab {
+      position: fixed; bottom: 16px; right: 16px; z-index: 2000;
+      width: 38px; height: 38px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(28,26,23,0.12);
+      background: rgba(250,249,247,0.90);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 2px 10px rgba(28,26,23,0.10);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 15px; color: #8a847c;
+      transition: all 120ms ease; line-height: 1;
+    }
+    #tweaks-fab:hover { background: white; color: #1c1a17; box-shadow: 0 4px 16px rgba(28,26,23,0.14); }
+  </style>
+
+  <!-- React 18 + ReactDOM 18 -->
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js"
+          integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L"
+          crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"
+          integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm"
+          crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"
+          integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y"
+          crossorigin="anonymous"></script>
+
+  <!-- Tell shell.jsx where the logo is (relative to this index.html) -->
+  <script>
+    window.__resources = { logo: 'project/hifi-v3/assets/pattayarak-logo.png' };
+  </script>
+</head>
+<body>
+
+  <!-- Splash shown until React first-paints -->
+  <div id="splash">
+    <div class="splash-logo">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+        <path d="M16 5 v22 M5 16 h22" stroke="white" stroke-width="4.5" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="splash-title">Pattayarak HIS</div>
+    <div class="splash-sub">ODPC.6 Chonburi · กำลังโหลด…</div>
+    <div class="spinner"></div>
+  </div>
+
+  <!-- App root -->
+  <div id="root"></div>
+
+  <!-- Tweaks panel trigger (⌥T or click) -->
+  <button id="tweaks-fab" title="Tweaks panel (Alt+T)"
+          onclick="window.dispatchEvent(new MessageEvent('message',{data:{type:'__activate_edit_mode'}}))">⚙</button>
+
+  <!-- ═══════════════════════════════════════════
+       JSX source files, processed by Babel in
+       DOM order (each waits for the previous).
+       ═══════════════════════════════════════════ -->
+
+  <!-- 1 · Icons (defines Icon component) -->
+  <script type="text/babel" src="project/hifi-v3/icons.jsx" data-presets="react"></script>
+
+  <!-- 2 · Global state (HISProvider · useHIS · STAGES · helpers) -->
+  <script type="text/babel" src="project/hifi-v3/store.jsx" data-presets="react"></script>
+
+  <!-- 3 · Text templates & medication order-sets (TemplatesProvider) -->
+  <script type="text/babel" src="project/hifi-v3/templates.jsx" data-presets="react"></script>
+
+  <!-- 4 · App shell (Sidebar · Topbar · PatientBanner · ToastStack · ModalHost) -->
+  <script type="text/babel" src="project/hifi-v3/shell.jsx" data-presets="react"></script>
+
+  <!-- 5 · Tweaks panel (TweaksPanel · useTweaks · TweakXxx controls) -->
+  <script type="text/babel" src="project/hifi-v3/tweaks-panel.jsx" data-presets="react"></script>
+
+  <!-- 6 · All role screens (RecordsScreen · NurseScreen · DoctorScreen · …) -->
+  <script type="text/babel" src="project/hifi-v3/screens.jsx" data-presets="react"></script>
+
+  <!-- ═══════════════════════════════════════════
+       App entry — wires everything and mounts.
+       Evaluated last (after all src scripts above).
+       ═══════════════════════════════════════════ -->
+  <script type="text/babel" src="project/hifi-v3/app-entry.jsx" data-presets="react"></script>
+
+</body>
+</html>
