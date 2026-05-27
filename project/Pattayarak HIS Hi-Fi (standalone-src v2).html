@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Pattayarak HIS · Hi-Fi Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="hifi/styles.css"/>
+<meta name="ext-resource-dependency" content="hifi/assets/pattayarak-logo.png" data-resource-id="logo"/>
+<template id="__bundler_thumbnail" data-bg-color="#FBF7F2">
+  <svg viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg">
+    <rect width="1200" height="800" fill="#FBF7F2"/>
+    <rect x="180" y="200" width="840" height="440" rx="24" fill="#fff" stroke="#E8DDD0" stroke-width="2"/>
+    <rect x="220" y="240" width="180" height="14" rx="7" fill="#E8557A"/>
+    <rect x="220" y="280" width="320" height="10" rx="5" fill="#E8DDD0"/>
+    <rect x="220" y="320" width="760" height="60" rx="10" fill="#FCEEF1"/>
+    <rect x="220" y="400" width="360" height="80" rx="10" fill="#F4F1EC"/>
+    <rect x="600" y="400" width="380" height="80" rx="10" fill="#F4F1EC"/>
+    <rect x="220" y="500" width="760" height="100" rx="10" fill="#E8F4F1"/>
+    <circle cx="960" cy="260" r="22" fill="#E8557A"/>
+    <path d="M952 260l6 6l12 -12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+</template>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="hifi/icons.jsx"></script>
+<script type="text/babel" src="hifi/store.jsx"></script>
+<script type="text/babel" src="hifi/pharmacy-data.jsx"></script>
+<script type="text/babel" src="hifi/tweaks-panel.jsx"></script>
+<script type="text/babel" src="hifi/shell.jsx"></script>
+<script type="text/babel" src="hifi/templates.jsx"></script>
+<script type="text/babel" src="hifi/screens.jsx"></script>
+
+<script type="text/babel" data-presets="env,react">
+const { useState } = React;
+
+function ScreenHost() {
+  const { screen, currentPatient } = useHIS();
+  const screens = {
+    Records: { Comp: RecordsScreen, label: 'Records · เวชระเบียน' },
+    Nurse: { Comp: NurseScreen, label: 'Nurse · พยาบาลคัดกรอง' },
+    Doctor: { Comp: DoctorScreen, label: 'Doctor · แพทย์' },
+    Lab: { Comp: LabScreen, label: 'Lab · ห้องปฏิบัติการ' },
+    Counselling: { Comp: CounsellingScreen, label: 'Counselling · ให้คำปรึกษา' },
+    Pharmacy: { Comp: PharmacyScreen, label: 'Pharmacy · เภสัชกร' },
+    Cashier: { Comp: CashierScreen, label: 'Cashier · การเงิน' },
+    PatientList: { Comp: PatientListScreen, label: 'Patient List · รายชื่อผู้ป่วย' },
+    Director: { Comp: DirectorScreen, label: 'Director · ผู้บริหาร' },
+    IT: { Comp: ITScreen, label: 'IT · ระบบ' },
+  };
+  const cur = screens[screen] || screens.Records;
+  const Comp = cur.Comp;
+  return (
+    <>
+      <Topbar crumbs={['Pattayarak HIS', cur.label]}/>
+      <Comp/>
+    </>
+  );
+}
+
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "density": "comfortable",
+  "accentMode": "pink-teal",
+  "anonymousByDefault": false,
+  "showSLATimer": true,
+  "annotationOverlay": false
+}/*EDITMODE-END*/;
+
+function TweaksUI() {
+  const [tweaks, setTweak] = useTweaks(TWEAK_DEFAULTS);
+  const { setDensity, setAnonymous, setAnnotations } = useHIS();
+  React.useEffect(() => {
+    setDensity(tweaks.density);
+    setAnonymous(tweaks.anonymousByDefault);
+    setAnnotations(tweaks.annotationOverlay);
+    document.documentElement.dataset.accent = tweaks.accentMode;
+    document.documentElement.dataset.slatimer = tweaks.showSLATimer ? 'on' : 'off';
+  }, [tweaks]);
+  return (
+    <TweaksPanel title="Tweaks · ปรับแต่ง">
+      <TweakSection title="Layout density · ความหนาแน่น">
+        <TweakRadio value={tweaks.density} onChange={v => setTweak('density', v)}
+          options={[
+            { value:'comfortable', label:'Comfortable' },
+            { value:'compact', label:'Compact' },
+          ]}/>
+      </TweakSection>
+      <TweakSection title="Accent palette · โทนสี">
+        <TweakRadio value={tweaks.accentMode} onChange={v => setTweak('accentMode', v)}
+          options={[
+            { value:'pink-teal', label:'Pink + Teal' },
+            { value:'teal-only', label:'Teal only' },
+            { value:'mono', label:'Mono' },
+          ]}/>
+      </TweakSection>
+      <TweakSection title="Privacy">
+        <TweakToggle label="Anonymous mode (mask names) · นิรนาม"
+          value={tweaks.anonymousByDefault} onChange={v => setTweak('anonymousByDefault', v)}/>
+        <TweakToggle label="Show SLA timer overlay · ตัวจับเวลา"
+          value={tweaks.showSLATimer} onChange={v => setTweak('showSLATimer', v)}/>
+      </TweakSection>
+      <TweakSection title="Designer overlay">
+        <TweakToggle label="Show annotation pins · แสดงคำอธิบาย"
+          value={tweaks.annotationOverlay} onChange={v => setTweak('annotationOverlay', v)}/>
+      </TweakSection>
+    </TweaksPanel>
+  );
+}
+
+function App() {
+  return (
+    <HISProvider>
+      <TemplatesProvider>
+        <div className="app-shell">
+          <Sidebar/>
+          <main className="main">
+            <ScreenHost/>
+          </main>
+          <ToastStack/>
+          <ModalHost/>
+          <LibraryManager/>
+          <TweaksUI/>
+        </div>
+      </TemplatesProvider>
+    </HISProvider>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>

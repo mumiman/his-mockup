@@ -1,0 +1,697 @@
+// ============ 2. NURSE — Intake (Section A · B · C) ============
+function NurseScreen() {
+  const { currentPatient, anonymous, advancePatient, pushToast, setModal } = useHIS();
+  const p = currentPatient || {};
+  const isFemale = (p.sex || '').toLowerCase().startsWith('f') || p.sex === 'หญิง';
+  const isFollowUp = (p.visits || 1) > 1;
+
+  // ---- A · ซักประวัติ ----
+  const [reasons, setReasons]   = uS(isFollowUp ? ['symptom'] : []);
+  const [hasSx, setHasSx]       = uS(isFollowUp ? 'yes' : null);
+  const [zones, setZones]       = uS(isFollowUp ? ['genital'] : []);
+  const [zoneSx, setZoneSx]     = uS(isFollowUp ? { genital: ['ตกขาวผิดปกติ'] } : {});
+  const [oldHN, setOldHN]       = uS('');
+  const [priorTx, setPriorTx]   = uS(null);
+  const [priorTxNote, setPTN]   = uS('');
+  const [douche, setDouche]     = uS({ vag: 'no', vagDet: '', anal: 'no', analDet: '' });
+  const [substConfirmed, setSubConf] = uS(false);
+  const [stdConfirmed, setStdConf]   = uS(false);
+  const [stdAdded, setStdAdded] = uS([]);
+  const [lmp, setLmp]           = uS(isFollowUp && isFemale ? '02 พ.ค. 2569' : '');
+  const [contra, setContra]     = uS(isFollowUp && isFemale ? 'pill' : '');
+  const [aNote, setANote]       = uS('');
+
+  // ---- B · ประเมินความเสี่ยง 1 ----
+  const [bNote, setBNote]       = uS('');
+  const [popType, setPopType]   = uS(isFollowUp ? ['general'] : []);
+  const [sw, setSw]             = uS(null);
+  const [swDetail, setSwDetail] = uS('');
+  const [hasLSI, setHasLSI]     = uS(null);
+  const [lsiList, setLsiList]   = uS(isFollowUp ? [{ id: 1, n: 3, unit: 'd', condom: 'y', partner: 'reg', sex: ['m'], reasons: [] }] : []);
+
+  // ---- C · ประเมินความเสี่ยง 2 ----
+  const [partnerSex, setPartnerSex] = uS(isFollowUp ? ['m'] : []);
+  const [counts, setCounts] = uS(() => {
+    const empty = { m: 0, f: 0, tg: 0, ts: 0 };
+    return {
+      reg: { ...empty }, casual: { ...empty }, buyer: { ...empty },
+      regCust: { ...empty }, casCust: { ...empty }, sworker: { ...empty },
+      husband: 0, wife: 0,
+    };
+  });
+  const [contacts, setContacts] = uS([]);
+  const [riskConfirmed, setRiskConfirmed] = uS(false);
+
+  // ---- Service status / allergies / autosave ----
+  const [serviceStatus, setServiceStatus] = uS(isFollowUp ? 'followup' : 'walkin');
+  const [openSec, setOpenSec] = uS({ A: true, B: true, C: true });
+  const [savedAt, setSavedAt] = uS(new Date());
+  uE(() => { const t = setInterval(() => setSavedAt(new Date()), 8000); return () => clearInterval(t); }, []);
+  const savedTxt = savedAt.toTimeString().slice(0, 8);
+
+  const STATUS_OPTS = [
+    { v: 'walkin', l: 'Walk-in', icon: 'user', color: 'var(--teal-600)', bg: 'var(--teal-50)' },
+    { v: 'appointment', l: 'นัดหมาย', icon: 'calendar', color: 'var(--info)', bg: 'var(--info-soft)' },
+    { v: 'followup', l: 'ติดตามผล', icon: 'refresh', color: 'var(--pink-600)', bg: 'var(--pink-50)' },
+    { v: 'refer-in', l: 'Refer in', icon: 'arrowRight', color: 'oklch(60% 0.17 280)', bg: 'oklch(96% 0.04 280)' },
+    { v: 'emergency', l: 'ด่วน', icon: 'alertTriangle', color: 'var(--warn)', bg: 'var(--warn-tint)' },
+  ];
+
+  // -------------------- helper components (closure) --------------------
+  const tog = (arr, v, set) => set(arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v]);
+  const Chip = ({ on, onClick, children, sub, w }) =>
+    <button onClick={onClick} style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5, padding: '6px 12px',
+      border: `${on ? 1.5 : 1}px solid ${on ? 'var(--ink)' : 'var(--line)'}`,
+      background: on ? 'var(--ink)' : 'white', color: on ? 'white' : 'var(--ink-soft)',
+      borderRadius: 999, fontSize: 12, fontWeight: on ? 700 : 500, cursor: 'pointer',
+      whiteSpace: 'nowrap', minHeight: 30, width: w,
+    }}>
+      {on && <Icon name="check" size={11} />}
+      <span>{children}{sub && <span style={{ opacity: .7, marginLeft: 4, fontSize: 10 }}>{sub}</span>}</span>
+    </button>;
+
+  const PrefillBadge = ({ kind = 'last' }) => {
+    const map = { last: 'จากครั้งที่แล้ว', reg: 'จากทะเบียน', icd: 'จาก ICD เดิม', auto: 'คำนวณอัตโนมัติ', user: 'จาก login' };
+    return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, padding: '2px 8px', border: '1px solid oklch(85% 0.12 85)', background: 'oklch(97% 0.06 85)', color: 'oklch(45% 0.12 75)', borderRadius: 999, fontWeight: 600 }}>
+      <Icon name="refresh" size={9} />{map[kind]}
+    </span>;
+  };
+
+  const SectionShell = ({ letter, title, sub, status, children, sectionKey, count }) => {
+    const open = openSec[sectionKey];
+    const stColor = status === 'done' ? 'var(--ok)' : status === 'partial' ? 'oklch(60% 0.16 70)' : 'var(--ink-faint)';
+    const stLabel = status === 'done' ? '✓ ครบ' : status === 'partial' ? '⏳ บางส่วน' : '○ ยังว่าง';
+    return (
+      <div className="card">
+        <div className="card-header" onClick={() => setOpenSec({ ...openSec, [sectionKey]: !open })} style={{ cursor: 'pointer' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ width: 30, height: 30, border: '1.5px solid var(--ink)', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontFamily: "'IBM Plex Mono', monospace", fontSize: 14, background: 'white' }}>{letter}</div>
+            <div><h3>{title}</h3>{sub && <div className="sub">{sub}</div>}</div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {count != null && <span style={{ fontSize: 11, color: 'var(--ink-faint)', fontFamily: "'IBM Plex Mono', monospace" }}>{count} fields</span>}
+            <span style={{ fontSize: 11, color: stColor, fontWeight: 700, padding: '4px 10px', border: `1px solid ${stColor}`, borderRadius: 999 }}>{stLabel}</span>
+            <Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} color="var(--ink-faint)" />
+          </div>
+        </div>
+        {open && <div className="card-body">{children}</div>}
+      </div>
+    );
+  };
+
+  const SubHeading = ({ children, sub, mt = 0 }) =>
+    <div style={{ marginTop: mt, marginBottom: 8 }}>
+      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-soft)', letterSpacing: .4, textTransform: 'uppercase' }}>{children}</div>
+      {sub && <div style={{ fontSize: 11, color: 'var(--ink-faint)', marginTop: 2 }}>{sub}</div>}
+    </div>;
+
+  const Stepper = ({ value, onChange, lg, w = 40 }) => {
+    const dim = value === 0;
+    const sz = lg ? 36 : 28;
+    return (
+      <span style={{ display: 'inline-flex', alignItems: 'stretch', border: `1.5px solid ${dim ? 'var(--line)' : 'var(--ink)'}`, borderRadius: 6, opacity: dim ? .55 : 1 }}>
+        <button onClick={() => onChange(Math.max(0, value - 1))} style={{ width: sz, height: sz, border: 'none', borderRight: '1px solid var(--line)', background: 'transparent', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}>−</button>
+        <input value={value} onChange={(e) => onChange(parseInt(e.target.value.replace(/\D/g, '') || 0))}
+          style={{ width: w, height: sz, textAlign: 'center', fontFamily: "'IBM Plex Mono', monospace", fontSize: 14, fontWeight: 700, border: 'none', outline: 'none', background: 'white' }} />
+        <button onClick={() => onChange(value + 1)} style={{ width: sz, height: sz, border: 'none', borderLeft: '1px solid var(--line)', background: 'transparent', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}>+</button>
+      </span>
+    );
+  };
+
+  // -------- pre-fill confirm helper (yellow card) --------
+  const Prefill = ({ title, sub, items, onConfirm }) => (
+    <div style={{ padding: 14, background: 'oklch(97% 0.06 85)', border: '1.5px solid oklch(85% 0.12 85)', borderRadius: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+        <Icon name="refresh" size={14} color="oklch(45% 0.12 75)" />
+        <span style={{ fontSize: 11, fontWeight: 800, color: 'oklch(45% 0.12 75)', textTransform: 'uppercase', letterSpacing: .5 }}>{title}</span>
+        {sub && <span style={{ fontSize: 11, color: 'oklch(50% 0.08 75)', fontStyle: 'italic' }}>{sub}</span>}
+        <div style={{ flex: 1 }} />
+        <button className="btn sm">แก้ไข</button>
+        <button className="btn sm primary" onClick={onConfirm}><Icon name="check" size={11} /> ยืนยัน</button>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
+        {items.map((it, i) => (
+          <div key={i} style={{ display: 'flex', gap: 10 }}>
+            <span style={{ width: 140, color: 'var(--ink-faint)' }}>{it.k}</span>
+            <span style={{ flex: 1, fontWeight: 500 }}>{it.v}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  // -------- body diagram (clickable zones) --------
+  const ZONES = [
+    { k: 'oro', l: 'Oropharyngeal', x: 78, y: 26, w: 44, h: 22, sx: ['ปวดคอ', 'มูก-หนอง', '+ จำนวนวัน'] },
+    { k: 'skin', l: 'Skin', x: 12, y: 100, w: 40, h: 22, sx: ['ผื่น', 'ตุ่มน้ำ', 'อื่น ๆ'] },
+    { k: 'urethral', l: 'Urethral', x: 76, y: 188, w: 48, h: 22, sx: ['แสบขัด', 'มีหนอง', 'ปวด', 'เลือดออก'] },
+    { k: 'genital', l: 'Genital', x: 76, y: 220, w: 48, h: 22, sx: ['แผล', 'ก้อน-ตุ่ม', 'ผื่น', 'บวม', 'ตกขาวผิดปกติ'] },
+    { k: 'anal', l: 'Anal', x: 76, y: 252, w: 48, h: 22, sx: ['แสบคัน', 'สารคัดหลั่ง', 'ปวดเบ่ง', 'เลือดออก'] },
+  ];
+  const togZone = (k) => zones.includes(k) ? setZones(zones.filter(x => x !== k)) : setZones([...zones, k]);
+  const togSx = (zk, sx) => {
+    const cur = zoneSx[zk] || [];
+    setZoneSx({ ...zoneSx, [zk]: cur.includes(sx) ? cur.filter(x => x !== sx) : [...cur, sx] });
+  };
+
+  // -------- LSI entry --------
+  const updLsi = (id, patch) => setLsiList(lsiList.map(e => e.id === id ? { ...e, ...patch } : e));
+  const delLsi = (id) => setLsiList(lsiList.filter(e => e.id !== id));
+  const addLsi = () => setLsiList([...lsiList, { id: Date.now(), n: 1, unit: 'd', condom: null, partner: null, sex: [], reasons: [] }]);
+
+  const TOP_REASONS = [
+    'กะทันหัน', 'ไว้ใจคู่นอน', 'ไม่ได้เตรียม',
+    'คู่นอนไม่ชอบใช้', 'น้ำหล่อลื่นน้อย',
+  ];
+  const ALL_REASONS = [
+    ...TOP_REASONS,
+    'เป็นสามี/ภรรยา/แฟน', 'มั่นใจ(ไว้ใจ)คู่นอน', 'คู่นอนเมาเหล้ามาก',
+    'คุณ/คู่นอนต้องการมีบุตร', 'คุมกำเนิดวิธีอื่น', 'ไม่มีการสอดใส่',
+    'มีคู่นอนคนเดียว/ไม่เสี่ยง', 'ให้ความรู้สึกที่ดีกว่า', 'คิดว่าไม่ติดเชื้อ',
+    'ใส่ไม่ทัน', 'คุณและคู่นอนเมายาเสพติด', 'คู่นอนไม่มีพฤติกรรมเสี่ยง',
+    'คู่นอนติดเชื้อเหมือนกัน', 'อายไม่กล้าซื้อ', 'คบกันมานานไม่มีคนอื่น',
+    'คิดว่าคู่นอนปลอดภัย', 'ถูกคู่นอนบังคับ', 'คู่นอนบอกว่าใส่แล้วเจ็บ',
+    'ไม่ทราบว่าจะบอกเหตุผลอะไร', 'ถุงยางอนามัยแตก', 'ไม่ทราบ',
+  ];
+
+  const ReasonPicker = ({ entry }) => {
+    const [q, setQ] = uS('');
+    const [open, setOp] = uS(false);
+    const filtered = ALL_REASONS.filter(r => !entry.reasons.includes(r) && (!q || r.includes(q)));
+    const togR = (r) => updLsi(entry.id, { reasons: entry.reasons.includes(r) ? entry.reasons.filter(x => x !== r) : [...entry.reasons, r] });
+    return (
+      <div style={{ marginTop: 8, padding: 10, background: 'var(--surface-2)', borderRadius: 8 }}>
+        <div style={{ fontSize: 10, color: 'var(--ink-faint)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: .4 }}>เหตุผลที่ไม่ใช้ถุงยาง · ค้นหา + เลือกหลายข้อ</div>
+        <div style={{ position: 'relative' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', border: '1.5px solid var(--ink)', borderRadius: 6, background: 'white' }}>
+            <Icon name="search" size={12} color="var(--ink-faint)" />
+            <input value={q} onChange={(e) => { setQ(e.target.value); setOp(true); }} onFocus={() => setOp(true)}
+              placeholder='พิมพ์เพื่อค้น เช่น "กะทันหัน", "ไว้ใจ"' style={{ flex: 1, border: 'none', outline: 'none', fontSize: 12 }} />
+          </div>
+          {open && q && filtered.length > 0 && (
+            <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: 4, maxHeight: 200, overflow: 'auto', background: 'white', border: '1px solid var(--line)', borderRadius: 6, zIndex: 5, boxShadow: '0 8px 24px oklch(0% 0 0 / .12)' }}>
+              {filtered.slice(0, 8).map(r =>
+                <div key={r} onClick={() => { togR(r); setQ(''); setOp(false); }}
+                  style={{ padding: '6px 10px', fontSize: 12, cursor: 'pointer', borderBottom: '1px solid var(--line)' }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = 'var(--surface-2)'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = 'white'}>{r}</div>
+              )}
+            </div>
+          )}
+        </div>
+        <div style={{ marginTop: 8 }}>
+          <div style={{ fontSize: 10, color: 'var(--ink-faint)', marginBottom: 4, textTransform: 'uppercase' }}>⚡ ใช้บ่อย · TOP 5</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+            {TOP_REASONS.map(r => <Chip key={r} on={entry.reasons.includes(r)} onClick={() => togR(r)}>{r}</Chip>)}
+          </div>
+        </div>
+        {entry.reasons.length > 0 &&
+          <div style={{ marginTop: 8 }}>
+            <div style={{ fontSize: 10, color: 'var(--ink-faint)', marginBottom: 4, textTransform: 'uppercase' }}>เลือกแล้ว · {entry.reasons.length}</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {entry.reasons.map(r =>
+                <span key={r} onClick={() => togR(r)} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', background: 'var(--ink)', color: 'white', borderRadius: 999, fontSize: 11, cursor: 'pointer', fontWeight: 600 }}>
+                  {r}<Icon name="x" size={10} />
+                </span>
+              )}
+            </div>
+          </div>
+        }
+      </div>
+    );
+  };
+
+  // -------- Auto risk computation --------
+  const totalCounts = ['reg', 'casual', 'buyer', 'regCust', 'casCust', 'sworker'].reduce((s, k) => s + counts[k].m + counts[k].f + counts[k].tg + counts[k].ts, 0) + counts.husband + counts.wife;
+  const noCondomLSI = lsiList.filter(e => e.condom === 'n');
+  const swInvolved = sw === 'yes';
+  const riskItems = [];
+  if (swInvolved && noCondomLSI.length > 0) riskItems.push({ text: 'ข้อ 3 · เพศสัมพันธ์กับ sex worker โดยไม่ใช้ถุงยาง', from: 'B3 + LSI ไม่ใช้ถุง' });
+  if (totalCounts > 1) riskItems.push({ text: 'ข้อ 4 · มีคู่เพศสัมพันธ์มากกว่า 1 คน', from: `C2 รวม ${totalCounts} คน ใน 3 เดือน` });
+  const noCondReasons = noCondomLSI.flatMap(e => e.reasons);
+  if (noCondReasons.includes('น้ำหล่อลื่นน้อย') || noCondReasons.includes('ถุงยางอนามัยแตก'))
+    riskItems.push({ text: 'ข้อ 7 · ไม่ใช้ถุงยางและมีการแตกรั่ว', from: 'B4 LSI · เหตุผลแตกรั่ว' });
+  if (popType.length === 0 && totalCounts === 0) {} // no add for low
+  const riskLevel = riskItems.length >= 2 ? 'high' : riskItems.length === 1 ? 'med' : 'low';
+
+  // -------- Section completion --------
+  const aDone = reasons.length > 0 && hasSx != null && (hasSx === 'no' || zones.length > 0);
+  const bDone = popType.length > 0 && sw != null && hasLSI != null;
+  const cDone = (totalCounts > 0 || (hasLSI === 'no' && partnerSex.length > 0)) && riskConfirmed;
+  const ready = aDone && bDone && cDone;
+
+  // -------- Modals (preserved from v2) --------
+  const printSticker = () => setModal({
+    kind: 'plain', dismissable: true,
+    content: <>
+      <div className="modal-header">
+        <div className="icon-bubble" style={{ background: 'var(--pink-50)', color: 'var(--pink-600)' }}><Icon name="printer" size={22} /></div>
+        <div><h2>พิมพ์สติกเกอร์ผู้ป่วย</h2><div style={{ fontSize: 12, color: 'var(--ink-faint)', marginTop: 4 }}>50 × 25mm · 4 ดวง</div></div>
+        <div style={{ flex: 1 }} />
+        <button className="icon-btn" onClick={() => setModal(null)}><Icon name="x" size={16} /></button>
+      </div>
+      <div className="modal-body" style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
+        <div style={{ width: 280, padding: 14, background: 'white', border: '1.5px dashed var(--line-strong)', borderRadius: 6 }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <Icon name="qr" size={50} />
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 14, fontWeight: 800 }}>{p.name || '—'}</div>
+              <div style={{ fontSize: 11, color: 'var(--ink-soft)' }}>HN: {p.hn} · {p.sex}/{p.age}y</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="modal-footer">
+        <button className="btn" onClick={() => setModal(null)}>ปิด</button>
+        <button className="btn primary" onClick={() => { setModal(null); pushToast('พิมพ์สติกเกอร์แล้ว', 'ok'); }}><Icon name="printer" size={14} /> พิมพ์</button>
+      </div>
+    </>
+  });
+
+  return (
+    <>
+      <PatientBanner patient={currentPatient} />
+      <div className="content scroll-y">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+
+          {/* === Top status strip + autosave === */}
+          <div style={{ display: 'flex', gap: 14, alignItems: 'stretch' }}>
+            <div className="card" style={{ flex: 1 }}>
+              <div className="card-header">
+                <div><h3>สถานะผู้รับบริการ · Service status</h3><div className="sub">เลือกประเภทการมาตรวจ</div></div>
+                <span className="chip" style={{ background: STATUS_OPTS.find(s => s.v === serviceStatus)?.bg, color: STATUS_OPTS.find(s => s.v === serviceStatus)?.color, fontWeight: 700 }}>
+                  <Icon name={STATUS_OPTS.find(s => s.v === serviceStatus)?.icon} size={11} />
+                  {STATUS_OPTS.find(s => s.v === serviceStatus)?.l}
+                </span>
+              </div>
+              <div className="card-body" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
+                {STATUS_OPTS.map((s) => {
+                  const active = serviceStatus === s.v;
+                  return (
+                    <button key={s.v} onClick={() => setServiceStatus(s.v)}
+                      style={{ padding: 12, border: `1.5px solid ${active ? s.color : 'var(--line)'}`, borderRadius: 10, background: active ? s.bg : 'white', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                      <Icon name={s.icon} size={18} color={active ? s.color : 'var(--ink-faint)'} />
+                      <span style={{ fontSize: 11, fontWeight: active ? 700 : 500, color: active ? s.color : 'var(--ink)' }}>{s.l}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div style={{ width: 220, padding: 14, background: 'var(--ok-soft)', border: '1.5px solid oklch(80% 0.10 145)', borderRadius: 12, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6 }}>
+              <div style={{ fontSize: 10, color: 'var(--ok)', textTransform: 'uppercase', letterSpacing: .5, fontWeight: 700 }}>● Auto-save ON</div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>บันทึกล่าสุด <span style={{ fontFamily: "'IBM Plex Mono', monospace" }}>{savedTxt}</span></div>
+              <div style={{ fontSize: 10, color: 'var(--ink-soft)' }}>ทุก 8 วินาที · ไม่มีปุ่มยกเลิก</div>
+              <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
+                {['A','B','C'].map(k => {
+                  const st = k === 'A' ? (aDone ? 'done' : (reasons.length || hasSx) ? 'partial' : 'empty')
+                          : k === 'B' ? (bDone ? 'done' : (popType.length || sw) ? 'partial' : 'empty')
+                          :              (cDone ? 'done' : totalCounts ? 'partial' : 'empty');
+                  return <span key={k} style={{ flex: 1, padding: '4px 0', textAlign: 'center', fontSize: 10, fontWeight: 700, borderRadius: 4, background: st === 'done' ? 'var(--ok)' : st === 'partial' ? 'oklch(85% 0.12 70)' : 'var(--surface-2)', color: st === 'done' ? 'white' : 'var(--ink-soft)' }}>{k}</span>;
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* ============ SECTION A · ซักประวัติ ============ */}
+          <SectionShell letter="A" title="ซักประวัติ" sub="เหตุผลที่มา · อาการ · การรักษา · LMP · คุมกำเนิด" sectionKey="A" status={aDone ? 'done' : (reasons.length || hasSx) ? 'partial' : 'empty'} count={9}>
+
+            <SubHeading>A1 · เหตุผลหลักในการมารักษา</SubHeading>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {[['health','ตรวจสุขภาพ'],['symptom','มีอาการผิดปกติ'],['vdrl','ตรวจ VDRL/RPR'],['hiv','ตรวจ HIV'],['partner','คู่ส่งต่อ-มีอาการ'],['mandatory','ข้อบังคับสถานบริการ'],['vaccine','มาฉีดวัคซีน'],['followup','ติดตามผลรักษา']].map(([v,l]) =>
+                <Chip key={v} on={reasons.includes(v)} onClick={() => tog(reasons, v, setReasons)}>{l}</Chip>
+              )}
+            </div>
+
+            <SubHeading mt={18} sub="กดบนรูปร่างกายเพื่อเลือกโซน → อาการของโซนนั้นจะเป็น chip ให้เลือก">A2 · อาการ</SubHeading>
+            <div style={{ display: 'flex', gap: 14, marginBottom: 10 }}>
+              {[['no','ไม่มีอาการ'],['yes','มีอาการ']].map(([v,l]) =>
+                <label key={v} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                  <input type="radio" checked={hasSx === v} onChange={() => setHasSx(v)} style={{ accentColor: 'var(--ink)' }} />{l}
+                </label>
+              )}
+            </div>
+            {hasSx === 'yes' &&
+              <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 16, padding: 14, background: 'var(--surface-2)', borderRadius: 10 }}>
+                <svg width={200} height={340} viewBox="0 0 200 340">
+                  <circle cx={100} cy={36} r={26} fill="none" stroke="var(--line-strong)" strokeWidth={1.5}/>
+                  <path d="M 70 60 L 130 60 L 142 110 L 150 200 L 138 280 L 120 320 L 80 320 L 62 280 L 50 200 L 58 110 Z" fill="none" stroke="var(--line-strong)" strokeWidth={1.5}/>
+                  <path d="M 60 110 L 36 200 L 30 250" fill="none" stroke="var(--line-strong)" strokeWidth={1.5}/>
+                  <path d="M 140 110 L 164 200 L 170 250" fill="none" stroke="var(--line-strong)" strokeWidth={1.5}/>
+                  {ZONES.map(z => {
+                    const on = zones.includes(z.k);
+                    return (
+                      <g key={z.k} style={{ cursor: 'pointer' }} onClick={() => togZone(z.k)}>
+                        <rect x={z.x} y={z.y} width={z.w} height={z.h} rx={6}
+                          fill={on ? 'var(--teal-600)' : 'transparent'}
+                          stroke={on ? 'var(--teal-600)' : 'var(--line-strong)'} strokeWidth={1.5}
+                          strokeDasharray={on ? '0' : '4 3'}/>
+                        <text x={z.x + z.w/2} y={z.y + z.h/2 + 4} textAnchor="middle" fontSize="9"
+                          fill={on ? 'white' : 'var(--ink-soft)'} fontWeight={on ? 700 : 500}
+                          style={{ pointerEvents: 'none' }}>{z.l}</text>
+                      </g>
+                    );
+                  })}
+                </svg>
+                <div>
+                  {zones.length === 0 ? <div style={{ fontSize: 11, color: 'var(--ink-faint)', fontStyle: 'italic' }}>← กดบนรูปร่างกายเพื่อเลือกโซน</div> :
+                    zones.map(zk => {
+                      const z = ZONES.find(x => x.k === zk);
+                      const sel = zoneSx[zk] || [];
+                      return (
+                        <div key={zk} style={{ marginBottom: 12, paddingBottom: 12, borderBottom: '1px dashed var(--line)' }}>
+                          <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>{z.l}</div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                            {z.sx.map(sx => <Chip key={sx} on={sel.includes(sx)} onClick={() => togSx(zk, sx)}>{sx}</Chip>)}
+                            {zk === 'urethral' && <button className="btn sm">+ Run ID EGASP</button>}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  <div className="field" style={{ marginTop: 6 }}>
+                    <span className="field-label">HN เดิม (ถ้าเคยรักษาที่อื่น)</span>
+                    <input className="input" value={oldHN} onChange={(e) => setOldHN(e.target.value)} placeholder="ถ้าไม่เคย เว้นว่าง" />
+                  </div>
+                </div>
+              </div>
+            }
+
+            <SubHeading mt={18}>A3 · การรักษาที่อื่นก่อนมา (ใน 2 สัปดาห์)</SubHeading>
+            <div style={{ display: 'flex', gap: 14 }}>
+              {[['no','ไม่มี'],['yes','มี — ระบุข้างล่าง']].map(([v,l]) =>
+                <label key={v} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                  <input type="radio" checked={priorTx === v} onChange={() => setPriorTx(v)} style={{ accentColor: 'var(--ink)' }}/>{l}
+                </label>
+              )}
+            </div>
+            {priorTx === 'yes' &&
+              <div style={{ marginTop: 8, paddingLeft: 14, borderLeft: '2px solid var(--line)' }}>
+                <textarea className="input" rows={2} placeholder="ซื้อยา/หายากินเอง — ชื่อยา · รักษาที่คลินิก/รพ.อื่น — สถานที่"
+                  value={priorTxNote} onChange={(e) => setPTN(e.target.value)} />
+                <div style={{ marginTop: 8, fontSize: 12 }}>กลุ่ม Antibiotic? &nbsp;
+                  {['Yes','No','Unknown'].map(v =>
+                    <span key={v} style={{ marginRight: 8 }}><Chip on={false}>{v}</Chip></span>
+                  )}
+                </div>
+              </div>
+            }
+
+            {isFemale &&
+              <>
+                <SubHeading mt={18} sub="แสดงเฉพาะหญิง — ซ่อนแถวช่องคลอดเมื่อเพศชาย">A4 · การสวนล้างก่อนมา ♀</SubHeading>
+                <div className="field" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span className="field-label" style={{ width: 120, margin: 0 }}>ช่องคลอด</span>
+                  {[['no','ไม่มี'],['yes','มี']].map(([v,l]) => <Chip key={v} on={douche.vag === v} onClick={() => setDouche({ ...douche, vag: v })}>{l}</Chip>)}
+                  {douche.vag === 'yes' && <input className="input" style={{ flex: 1 }} placeholder="ระบุ" value={douche.vagDet} onChange={(e) => setDouche({ ...douche, vagDet: e.target.value })} />}
+                </div>
+                <div className="field" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span className="field-label" style={{ width: 120, margin: 0 }}>ทวารหนัก</span>
+                  {[['no','ไม่มี'],['yes','มี']].map(([v,l]) => <Chip key={v} on={douche.anal === v} onClick={() => setDouche({ ...douche, anal: v })}>{l}</Chip>)}
+                  {douche.anal === 'yes' && <input className="input" style={{ flex: 1 }} placeholder="ระบุ" value={douche.analDet} onChange={(e) => setDouche({ ...douche, analDet: e.target.value })} />}
+                </div>
+              </>
+            }
+
+            <SubHeading mt={18}>A5 · ประวัติใช้สารเสพติด (3 เดือนที่ผ่านมา)</SubHeading>
+            {isFollowUp ?
+              <Prefill title="จากครั้งก่อน · 14 ก.พ. 2569" sub="ตรวจทาน — ข้อมูลเปลี่ยนหรือไม่?"
+                onConfirm={() => { setSubConf(true); pushToast('ยืนยันสารเสพติดจากครั้งก่อน', 'ok'); }}
+                items={[
+                  { k: 'ดื่มแอลกอฮอล์', v: 'นาน ๆ ครั้ง · งานสังสรรค์' },
+                  { k: 'บุหรี่', v: 'ไม่สูบ' },
+                  { k: 'สารกระตุ้น', v: '— ไม่มี —' },
+                ]}/>
+              :
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {['ไม่ใช้','แอลกอฮอล์','บุหรี่','กัญชา','ยาบ้า','ICE','Heroin','Poppers'].map(s =>
+                  <Chip key={s}>{s}</Chip>
+                )}
+              </div>
+            }
+
+            <SubHeading mt={18} sub="ดึงจาก ICD เดิม — พยาบาลเพิ่มได้ที่ระบบไม่รู้">A6 · ประวัติ STD ในอดีต</SubHeading>
+            {isFollowUp ?
+              <div style={{ padding: 14, background: 'oklch(97% 0.06 85)', border: '1.5px solid oklch(85% 0.12 85)', borderRadius: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                  <Icon name="document" size={14} color="oklch(45% 0.12 75)" />
+                  <span style={{ fontSize: 11, fontWeight: 800, color: 'oklch(45% 0.12 75)', textTransform: 'uppercase', letterSpacing: .5 }}>Timeline จาก ICD เดิม</span>
+                  <div style={{ flex: 1 }} />
+                  {['เคยเป็น','ไม่เคย','ไม่ทราบ'].map((l, i) => <Chip key={l} on={i === 0}>{l}</Chip>)}
+                </div>
+                <div style={{ position: 'relative', paddingLeft: 16, borderLeft: '2px solid var(--line-strong)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {[
+                    { d: '14 ก.พ. 2569', i: 'A56.0', n: 'Chlamydia (lower GU)' },
+                    { d: '02 ส.ค. 2568', i: 'A54.0', n: 'Gonorrhea (lower GU)' },
+                    { d: '11 มี.ค. 2566', i: 'A60.0', n: 'Genital Herpes' },
+                  ].map((e, i) =>
+                    <div key={i} style={{ display: 'flex', gap: 10, fontSize: 12, alignItems: 'baseline', position: 'relative' }}>
+                      <span style={{ position: 'absolute', left: -22, top: 4, width: 10, height: 10, background: 'var(--ink)', borderRadius: '50%' }}/>
+                      <span style={{ width: 92, fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: 'var(--ink-faint)' }}>{e.d}</span>
+                      <span style={{ width: 56, fontFamily: "'IBM Plex Mono', monospace", fontWeight: 700 }}>{e.i}</span>
+                      <span style={{ flex: 1 }}>{e.n}</span>
+                    </div>
+                  )}
+                </div>
+                <button className="btn sm" style={{ marginTop: 10 }}><Icon name="plus" size={11} /> เพิ่มที่ระบบไม่รู้</button>
+              </div>
+              :
+              <div style={{ display: 'flex', gap: 14 }}>
+                {[['never','ไม่เคยเป็น'],['have','เคยเป็น'],['unknown','ไม่ทราบ']].map(([v,l]) =>
+                  <label key={v} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}><input type="radio" name="std" /> {l}</label>
+                )}
+              </div>
+            }
+
+            {isFemale &&
+              <>
+                <SubHeading mt={18} sub="แสดงเฉพาะหญิงอายุ 10–60 — ซ่อนทั้งบล็อกถ้าผู้ชาย">A7 · LMP + การคุมกำเนิด ♀</SubHeading>
+                <div style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <div className="field" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="field-label" style={{ width: 60, margin: 0 }}>LMP</span>
+                    <input className="input" style={{ width: 160, fontFamily: "'IBM Plex Mono', monospace" }} value={lmp} onChange={(e) => setLmp(e.target.value)} placeholder="DD/MM/YYYY"/>
+                    {isFollowUp && <PrefillBadge kind="last"/>}
+                  </div>
+                  <div className="field" style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                    <span className="field-label" style={{ width: 100, margin: 0 }}>วิธีคุมกำเนิด</span>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                      {[['none','ไม่คุม'],['pill','ยาเม็ด'],['inj','ยาฉีด'],['iud','ห่วง'],['impl','ยาฝัง'],['cond','ถุงยาง'],['ftub','หมันหญิง'],['mtub','หมันชาย'],['unk','ไม่ทราบ']].map(([v,l]) =>
+                        <Chip key={v} on={contra === v} onClick={() => setContra(v)}>{l}</Chip>
+                      )}
+                    </div>
+                    {isFollowUp && <PrefillBadge kind="last"/>}
+                  </div>
+                </div>
+              </>
+            }
+
+            <SubHeading mt={18}>A8 · หมายเหตุ + A9 · ผู้ซักประวัติ</SubHeading>
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
+              <textarea className="input" rows={2} placeholder="บันทึกเพิ่มเติม" value={aNote} onChange={(e) => setANote(e.target.value)}/>
+              <div className="field" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <input className="input" style={{ flex: 1 }} defaultValue="พย. ศรัญญา ม. (ID 00219)"/>
+                <PrefillBadge kind="user"/>
+              </div>
+            </div>
+          </SectionShell>
+
+          {/* ============ SECTION B · ความเสี่ยง 1 ============ */}
+          <SectionShell letter="B" title="ประเมินความเสี่ยง 1" sub="ประเภทผู้ป่วย · sex worker · LSI" sectionKey="B" status={bDone ? 'done' : (popType.length || sw) ? 'partial' : 'empty'} count={4}>
+
+            <SubHeading>B1 · หมายเหตุทั่วไป</SubHeading>
+            <textarea className="input" rows={2} placeholder="ข้อสังเกตจากการคุย เช่น 'มีคู่ใหม่ตั้งแต่ ม.ค.'" value={bNote} onChange={(e) => setBNote(e.target.value)}/>
+
+            <SubHeading mt={18} sub="multi-select · มีตัวอักษรย่อกำกับ">B2 · ประเภทผู้ป่วย (Population type)</SubHeading>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                {[['general','General'],['msm','MSM'],['fsw','FSW'],['msw','MSW'],['tg','TG'],['ts','TS'],['wsw','WSW']].map(([v,l]) =>
+                  <Chip key={v} on={popType.includes(v)} onClick={() => tog(popType, v, setPopType)}>{l}</Chip>
+                )}
+                <button className="btn sm">+ อื่น ๆ</button>
+              </div>
+              {isFollowUp && <PrefillBadge kind="last"/>}
+            </div>
+            <div style={{ fontSize: 10, color: 'var(--ink-faint)', marginTop: 6, lineHeight: 1.5 }}>
+              MSM = ชายมีเพศสัมพันธ์ชาย · FSW = หญิงให้บริการทางเพศ · TG = transgender · WSW = หญิงมีเพศสัมพันธ์หญิง
+            </div>
+
+            <SubHeading mt={18}>B3 · ให้บริการทางเพศ (Sex worker status)</SubHeading>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              {[['no','ไม่ใช่'],['yes','ใช่']].map(([v,l]) =>
+                <label key={v} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                  <input type="radio" checked={sw === v} onChange={() => setSw(v)} style={{ accentColor: 'var(--ink)' }}/>{l}
+                </label>
+              )}
+              {sw === 'yes' && <input className="input" style={{ flex: 1, minWidth: 240 }} placeholder='เช่น "ทำมา 2 ปี · 3-5 คน/สัปดาห์"' value={swDetail} onChange={(e) => setSwDetail(e.target.value)}/>}
+              {sw === 'yes' && isFollowUp && <PrefillBadge kind="last"/>}
+            </div>
+
+            <SubHeading mt={18} sub="repeatable — เพิ่มได้หลาย entry ถ้ามีหลายครั้ง">B4 · มีเพศสัมพันธ์ตั้งแต่ครั้งที่แล้วถึงวันนี้ (LSI)</SubHeading>
+            <div style={{ display: 'flex', gap: 14, marginBottom: 10 }}>
+              {[['no','ไม่มี'],['yes','มี']].map(([v,l]) =>
+                <label key={v} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                  <input type="radio" checked={hasLSI === v} onChange={() => setHasLSI(v)} style={{ accentColor: 'var(--ink)' }}/>{l}
+                </label>
+              )}
+            </div>
+            {hasLSI === 'yes' && <>
+              {lsiList.map((e, i) =>
+                <div key={e.id} style={{ padding: 12, border: '1px solid var(--line)', borderRadius: 8, background: 'var(--surface-2)', marginBottom: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 10px', background: 'var(--ink)', color: 'white', borderRadius: 4 }}>#{i + 1}</span>
+                    <span style={{ fontSize: 12, color: 'var(--ink-faint)' }}>เมื่อ</span>
+                    <Stepper value={e.n} onChange={(n) => updLsi(e.id, { n })} w={36}/>
+                    {[['d','วัน'],['w','สัปดาห์'],['m','เดือน']].map(([v,l]) => <Chip key={v} on={e.unit === v} onClick={() => updLsi(e.id, { unit: v })}>{l}</Chip>)}
+                    <div style={{ flex: 1 }}/>
+                    <button className="btn sm ghost" onClick={() => delLsi(e.id)}><Icon name="x" size={11} /> ลบ</button>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <div>
+                      <div style={{ fontSize: 11, color: 'var(--ink-faint)', marginBottom: 4 }}>ใช้ถุงยาง</div>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        <Chip on={e.condom === 'y'} onClick={() => updLsi(e.id, { condom: 'y' })}>ใช้</Chip>
+                        <Chip on={e.condom === 'n'} onClick={() => updLsi(e.id, { condom: 'n', reasons: e.reasons })}>ไม่ใช้</Chip>
+                      </div>
+                      {e.condom === 'n' && <ReasonPicker entry={e}/>}
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 11, color: 'var(--ink-faint)', marginBottom: 4 }}>ประเภทคู่</div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                        {[['hw','สามี/ภรรยา'],['reg','คู่ประจำ'],['cas','คู่ชั่วคราว'],['sw','sex worker'],['regCust','ลูกค้าประจำ'],['casCust','ลูกค้าชั่วคราว'],['unk','ไม่ทราบ']].map(([v,l]) =>
+                          <Chip key={v} on={e.partner === v} onClick={() => updLsi(e.id, { partner: v })}>{l}</Chip>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--ink-faint)', marginTop: 8, marginBottom: 4 }}>เพศของคู่ (เลือกได้หลาย)</div>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        {[['m','ชาย'],['f','หญิง'],['tg','TG'],['ts','TS']].map(([v,l]) =>
+                          <Chip key={v} on={e.sex.includes(v)} onClick={() => updLsi(e.id, { sex: e.sex.includes(v) ? e.sex.filter(x => x !== v) : [...e.sex, v] })}>{l}</Chip>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+              <button className="btn" onClick={addLsi}><Icon name="plus" size={12} /> เพิ่มครั้งเพศสัมพันธ์</button>
+            </>}
+          </SectionShell>
+
+          {/* ============ SECTION C · ความเสี่ยง 2 ============ */}
+          <SectionShell letter="C" title="ประเมินความเสี่ยง 2" sub="3 เดือนก่อนพบแพทย์ · จำนวนคู่ × เพศ · สรุปอัตโนมัติ" sectionKey="C" status={cDone ? 'done' : totalCounts ? 'partial' : 'empty'} count={4}>
+
+            <SubHeading>C1 · คู่เพศสัมพันธ์ที่ผ่านมา (เพศ)</SubHeading>
+            <div style={{ display: 'flex', gap: 4 }}>
+              {[['m','ชาย'],['f','หญิง'],['tg','TG'],['ts','TS']].map(([v,l]) =>
+                <Chip key={v} on={partnerSex.includes(v)} onClick={() => tog(partnerSex, v, setPartnerSex)}>{l}</Chip>
+              )}
+            </div>
+
+            <SubHeading mt={18} sub="default = 0 dim · พิมพ์ได้ · TAB ข้ามช่อง · ปุ่ม +/− ขนาดใหญ่">C2 · จำนวนคู่นอน × เพศ</SubHeading>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ borderCollapse: 'separate', borderSpacing: 0, width: '100%', fontSize: 12 }}>
+                <thead>
+                  <tr style={{ background: 'var(--surface-2)' }}>
+                    <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700, fontSize: 11, color: 'var(--ink-soft)', borderBottom: '1px solid var(--line)' }}>ประเภท</th>
+                    {['ชาย','หญิง','TG','TS'].map(h =>
+                      <th key={h} style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 700, fontSize: 11, color: 'var(--ink-soft)', borderBottom: '1px solid var(--line)', width: 110 }}>{h}</th>
+                    )}
+                    <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, fontSize: 11, color: 'var(--ink-soft)', borderBottom: '1px solid var(--line)' }}>รวม</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    ['reg','คู่นอนประจำ'],
+                    ['casual','คู่นอนชั่วคราว'],
+                    ['buyer','ผู้ซื้อบริการ-แขก'],
+                    ['regCust','ลูกค้าประจำ'],
+                    ['casCust','ลูกค้าชั่วคราว'],
+                    ['sworker','ผู้ให้บริการทางเพศ'],
+                  ].map(([k,l]) => {
+                    const row = counts[k];
+                    const tot = row.m + row.f + row.tg + row.ts;
+                    const dim = tot === 0;
+                    return (
+                      <tr key={k} style={{ opacity: dim ? .5 : 1 }}>
+                        <td style={{ padding: '8px 10px', fontWeight: dim ? 400 : 700, color: dim ? 'var(--ink-faint)' : 'var(--ink)', borderBottom: '1px dashed var(--line)' }}>{l}</td>
+                        {['m','f','tg','ts'].map(g =>
+                          <td key={g} style={{ padding: '6px 10px', textAlign: 'center', borderBottom: '1px dashed var(--line)' }}>
+                            <Stepper value={row[g]} onChange={(n) => setCounts({ ...counts, [k]: { ...row, [g]: n } })} lg/>
+                          </td>
+                        )}
+                        <td style={{ padding: '8px 10px', textAlign: 'right', fontFamily: "'IBM Plex Mono', monospace", fontWeight: 700, fontSize: 14, color: dim ? 'var(--ink-faint)' : 'var(--ink)', borderBottom: '1px dashed var(--line)' }}>{tot || '—'}</td>
+                      </tr>
+                    );
+                  })}
+                  <tr style={{ background: 'var(--surface-2)' }}>
+                    <td style={{ padding: '8px 10px', fontSize: 11, color: 'var(--ink-faint)' }}>+ field พิเศษ</td>
+                    <td colSpan={4} style={{ padding: '8px 10px' }}>
+                      <span style={{ fontSize: 11, color: 'var(--ink-faint)', marginRight: 6 }}>สามี</span><Stepper value={counts.husband} onChange={(n) => setCounts({ ...counts, husband: n })} w={40}/>
+                      <span style={{ fontSize: 11, color: 'var(--ink-faint)', margin: '0 6px 0 14px' }}>ภรรยา</span><Stepper value={counts.wife} onChange={(n) => setCounts({ ...counts, wife: n })} w={40}/>
+                    </td>
+                    <td style={{ padding: '8px 10px', textAlign: 'right', fontFamily: "'IBM Plex Mono', monospace", fontWeight: 700 }}>รวม {totalCounts} คน</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <SubHeading mt={18}>C3 · ประวัติสัมผัสก่อนใส่ถุงยาง</SubHeading>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {[['swing','Swinging / group sex'],['ppv','P สัมผัส P/V'],['pr','P สัมผัส R'],['oprv','O สัมผัส P/R/V'],['msm3m','MSM ขาดติดต่อ > 3 ด.']].map(([v,l]) =>
+                <Chip key={v} on={contacts.includes(v)} onClick={() => tog(contacts, v, setContacts)}>{l}</Chip>
+              )}
+            </div>
+
+            <SubHeading mt={18} sub="คำนวณอัตโนมัติจาก B+C — พยาบาลแค่ยืนยันหรือเพิ่ม">C4 · สรุปความเสี่ยง 6 ข้อ</SubHeading>
+            {(() => {
+              const c = riskLevel === 'high' ? { bg: 'var(--warn-tint)', bd: 'oklch(80% 0.14 25)', fg: 'var(--warn)', label: 'ความเสี่ยงสูง · HIGH' }
+                     : riskLevel === 'med' ? { bg: 'oklch(96% 0.07 70)', bd: 'oklch(80% 0.14 70)', fg: 'oklch(50% 0.17 70)', label: 'ความเสี่ยงปานกลาง · MEDIUM' }
+                     :                       { bg: 'var(--ok-soft)', bd: 'oklch(80% 0.10 145)', fg: 'var(--ok)', label: 'ไม่พบความเสี่ยง · NO RISK FLAGGED' };
+              return (
+                <div style={{ padding: 14, background: c.bg, border: `2px solid ${c.bd}`, borderRadius: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: riskItems.length ? 10 : 0 }}>
+                    <Icon name={riskLevel === 'high' ? 'alertTriangle' : riskLevel === 'med' ? 'alertCircle' : 'check'} size={18} color={c.fg}/>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: c.fg, textTransform: 'uppercase', letterSpacing: .5 }}>ระบบตรวจพบ · AUTO-DETECTED</div>
+                      <div style={{ fontSize: 14, fontWeight: 800 }}>{c.label}</div>
+                    </div>
+                    <button className="btn sm">เพิ่มข้อ</button>
+                    <button className={`btn sm ${riskConfirmed ? '' : 'primary'}`} onClick={() => { setRiskConfirmed(true); pushToast('ยืนยันสรุปความเสี่ยงแล้ว', 'ok'); }}>
+                      <Icon name="check" size={11} /> {riskConfirmed ? 'ยืนยันแล้ว' : 'ยืนยัน'}
+                    </button>
+                  </div>
+                  {riskItems.length > 0 &&
+                    <ol style={{ margin: 0, paddingLeft: 22, fontSize: 12, color: 'var(--ink-soft)', lineHeight: 1.7 }}>
+                      {riskItems.map((it, i) =>
+                        <li key={i}><strong style={{ color: 'var(--ink)' }}>{it.text}</strong> <span style={{ color: 'var(--ink-faint)', marginLeft: 6, fontSize: 11 }}>← {it.from}</span></li>
+                      )}
+                    </ol>
+                  }
+                </div>
+              );
+            })()}
+          </SectionShell>
+
+          {/* ============ FOOTER ACTIONS ============ */}
+          <div className="card" style={{ borderColor: 'var(--line-strong)' }}>
+            <div className="card-body" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <div style={{ fontSize: 12, color: 'var(--ink-faint)' }}>
+                  ● auto-save ON · บันทึกล่าสุด <span style={{ fontFamily: "'IBM Plex Mono', monospace", color: 'var(--ok)', fontWeight: 700 }}>{savedTxt}</span>
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--ink-faint)' }}>
+                  {ready ? '✓ พร้อมส่งต่อแพทย์' : `⚠ ยังไม่ครบ — ${!aDone ? 'A ' : ''}${!bDone ? 'B ' : ''}${!cDone ? 'C ' : ''}`}
+                </div>
+              </div>
+              <button className="btn" onClick={printSticker}><Icon name="printer" size={14} /> สติกเกอร์</button>
+              <button className="btn"><Icon name="calendar" size={14} /> นัดหมาย</button>
+              <button className="btn primary lg"
+                onClick={() => { advancePatient(p.id); pushToast('ส่งต่อแพทย์ · Doctor', 'ok'); }}>
+                <Icon name="arrowRight" size={16} /> ส่งต่อแพทย์ · Send to Doctor
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </>
+  );
+}
+

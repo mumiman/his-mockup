@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <title>HIS Pattayarak — STI Clinic Wireframes</title>
+  <meta name="viewport" content="width=1920" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Caveat:wght@500;700&family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+  <script src="deck-stage.js"></script>
+</head>
+<body>
+  <deck-stage>
+    <!-- Slides injected by React -->
+    <section data-screen-label="01 Cover" id="slide-cover"></section>
+    <section data-screen-label="02 The Brief" id="slide-brief"></section>
+    <section data-screen-label="03 Design Principles" id="slide-principles"></section>
+    <section data-screen-label="04 System Architecture" id="slide-arch"></section>
+    <section data-screen-label="05 Tech Stack" id="slide-stack"></section>
+    <section data-screen-label="06 Patient Journey" id="slide-journey"></section>
+    <section data-screen-label="07 Role Map" id="slide-rolemap"></section>
+    <section data-screen-label="08 Design System" id="slide-ds"></section>
+    <section data-screen-label="09 Patient List" id="slide-patientlist"></section>
+
+    <section data-screen-label="10 Critical Screen 1 — Doctor" id="slide-doctor-intro"></section>
+    <section data-screen-label="11 Doctor — Variation A" id="slide-doctor-a"></section>
+    <section data-screen-label="12 Doctor — Variation B" id="slide-doctor-b"></section>
+    <section data-screen-label="13 Doctor — Variation C" id="slide-doctor-c"></section>
+
+    <section data-screen-label="14 Critical Screen 2 — Nurse Vitals" id="slide-nurse-intro"></section>
+    <section data-screen-label="15 Nurse — Variation A" id="slide-nurse-a"></section>
+    <section data-screen-label="16 Nurse — Variation B" id="slide-nurse-b"></section>
+    <section data-screen-label="17 Nurse — Variation C" id="slide-nurse-c"></section>
+
+    <section data-screen-label="18 Critical Screen 3 — Director" id="slide-director-intro"></section>
+    <section data-screen-label="19 Director — Variation A" id="slide-director-a"></section>
+    <section data-screen-label="20 Director — Variation B" id="slide-director-b"></section>
+    <section data-screen-label="21 Director — Variation C" id="slide-director-c"></section>
+
+    <section data-screen-label="22 Medical Records" id="slide-records"></section>
+    <section data-screen-label="23 Pharmacist" id="slide-pharm"></section>
+    <section data-screen-label="24 Lab Tech" id="slide-lab"></section>
+    <section data-screen-label="25 Cashier" id="slide-cashier"></section>
+    <section data-screen-label="26 IT Admin" id="slide-it"></section>
+
+    <section data-screen-label="27 Cross-cutting Patterns" id="slide-patterns"></section>
+    <section data-screen-label="28 Next Steps" id="slide-next"></section>
+  </deck-stage>
+
+  <div id="tweaks-root"></div>
+
+  <script type="text/babel" src="tweaks-panel.jsx"></script>
+  <script type="text/babel" src="components/atoms.jsx"></script>
+  <script type="text/babel" src="components/intro-slides.jsx"></script>
+  <script type="text/babel" src="components/patient-list.jsx"></script>
+  <script type="text/babel" src="components/doctor-slides.jsx"></script>
+  <script type="text/babel" src="components/nurse-slides.jsx"></script>
+  <script type="text/babel" src="components/director-slides.jsx"></script>
+  <script type="text/babel" src="components/other-roles.jsx"></script>
+  <script type="text/babel" src="components/closing-slides.jsx"></script>
+  <script type="text/babel" src="app.jsx"></script>
+</body>
+</html>
